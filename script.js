@@ -101,10 +101,48 @@
   const form = document.querySelector('[data-contact-form]');
   if (form) {
     const status = document.querySelector('[data-form-status]');
-    form.addEventListener('submit', (event) => {
+    if(config.workforgeIntakeEnabled === true && config.turnstileSiteKey) {
+      const widget = document.createElement('div');
+      widget.className = 'cf-turnstile';
+      widget.dataset.sitekey = config.turnstileSiteKey;
+      form.querySelector('.form-submit-row').before(widget);
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+      form.querySelector('button[type="submit"]').textContent = 'Submit Service Request';
+      const description = document.querySelector('.form-head p:last-child');
+      if(description) description.textContent = 'Your request goes directly to our office for review. Submission does not confirm an appointment.';
+    }
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;
 
+      if (config.workforgeIntakeEnabled === true) {
+        const button = form.querySelector('button[type="submit"]');
+        if (button.disabled) return;
+        const data = new FormData(form);
+        const keys = ['firstName','lastName','phone','email','location','projectType','timing','details','notes'];
+        const payload = Object.fromEntries(keys.map(key => [key, String(data.get(key) || '').trim()]));
+        payload.captcha = String(data.get('cf-turnstile-response') || '');
+        if (!payload.captcha) { if(status) status.textContent = 'Please complete the verification.'; return; }
+        button.disabled = true;
+        if(status) status.textContent = 'Submitting your request…';
+        try {
+          const response = await fetch('/api/service-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+          const result = await response.json();
+          if (!response.ok || !Number.isSafeInteger(result.id)) throw new Error('Request not confirmed');
+          form.reset();
+          if(status) { status.classList.remove('is-error'); status.textContent = 'Request received. Your reference is KE-' + result.id + '. Our office will review your request.'; }
+        } catch {
+          if(status) { status.classList.add('is-error'); status.textContent = 'We could not confirm your request. Contact our office before retrying.'; }
+        } finally {
+          button.disabled = false;
+          if(window.turnstile) window.turnstile.reset();
+        }
+        return;
+      }
       if (!config.email) {
         if (status) {
           status.textContent = 'The business email address has not been added to the website configuration yet.';
