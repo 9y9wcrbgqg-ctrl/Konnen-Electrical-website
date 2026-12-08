@@ -8,5 +8,7 @@ window.KONNEN_CONFIG = {
   email: "",
   ccb: "",
   electricalContractorLicense: "",
+  workforgeIntakeEnabled: false,
+  turnstileSiteKey: "",
   serviceArea: "Southern Oregon"
 };
